@@ -1,40 +1,61 @@
 # Glossary
 
 **Session**
-An ephemeral, live collaborative context hosted by a Vemde server. A session has one or more peers and zero or more open documents. Sessions are not persisted by the protocol — persistence is an implementation concern.
+An ephemeral, live collaborative context hosted by a Vemde server. A session has one or more peers and a workspace of documents. It is identified by a `sessionId`. Revisions are meaningful only within one session.
 
 **Server**
-The process that owns a session. The server is the absolute authority for all session state. It accepts or rejects client actions, applies document patches, and broadcasts state to all peers.
+The process that owns a session. It is the absolute authority: it orders, transforms, accepts or rejects every change, and describes all state to clients.
 
 **Client**
-A process that connects to a session. Clients render server-described state and send user intent to the server. Clients have no authority — they reflect what the server says.
+A process connected to a session. A client holds replicas of server state, renders them, sends intent, and runs the protocol's sync algorithms. It has no authority.
 
 **Peer**
-A connected client within a session. Each peer has a UUID and optional plugin-contributed identity metadata.
+A client that has joined a session. Each peer has a `peerId`, assigned by the server, and may have plugin-contributed identity metadata.
+
+**Workspace**
+The set of documents a session exposes to a peer.
 
 **Document**
-A markdown file managed within a session. Documents have a path, content, and a current revision (`baseRev`).
+A text document in the workspace. It has a stable `docId`, a `path` that can change, content, and a revision.
 
-**baseRev**
-A content hash of a document's current state in the session. Used to verify that a patch applies to the correct version. The server rejects patches whose `baseRev` does not match.
+**Revision (`rev`)**
+A per-document integer, set by the server, that increases by exactly 1 with each accepted change.
 
-**Patch**
-A unified diff applied to a document. Sent by a client to propose a change, or by the server to distribute an accepted change.
+**Change**
+A list of `retain`, `insert` and `delete` components that walks a document's whole base content. Lengths count Unicode scalar values.
+
+**Transform**
+The normative algorithm that rewrites one of two concurrent changes so it applies after the other, with the same result whichever order they are applied in.
+
+**Confirmed state**
+A client's copy of a document at the latest revision it has received. It is identical to the server's content at that revision.
+
+**Pending changes**
+A client's own unacknowledged edits: at most one change in flight, plus a buffer of later edits composed together.
+
+**Acknowledgement**
+A client's own change arriving back in `vemde.document.changed`, recognized by its `origin` and `seq`.
+
+**Checksum**
+`sha256:<hex>` of a document's UTF-8 content, sent from time to time so clients can detect that their copy has drifted.
+
+**Presence**
+Display-only state: which document each peer is in, its selections, and its status. Positions are tied to a revision.
 
 **Contribution**
-A piece of UI data or a command registered by a plugin. The server sends contributions to clients; clients decide how to render them. A client may ignore contributions it does not understand.
+A keyed piece of UI data registered by the server or a plugin: a command, a status item, a file decoration, or a set of text annotations.
 
 **Command**
-A named action registered as a contribution. Clients may present commands as buttons, menu items, keyboard shortcuts, or other affordances. When triggered, the client sends a `vemde.action` message to the server.
+A named action contributed to the UI. Clients run it with `vemde.command.run`, together with the current context.
 
-**Plugin**
-A server-side module that extends session behavior. Plugins communicate with clients using their own message namespace over the Vemde message bus.
+**Plugin protocol**
+A sub-protocol defined by a plugin and identified by an absolute URI.
 
 **Namespace**
-A dot-separated prefix that scopes messages to a plugin or the core protocol. Example: `vemde.*` is the core namespace. `git.*` is a hypothetical git plugin namespace.
+The first segment of a message type. `vemde` is the core protocol. Every other namespace is a session-local alias for a plugin protocol.
 
-**Transport**
-The mechanism used to carry Vemde messages between server and client. The protocol is transport-agnostic.
+**Binding**
+The mapping of Vemde onto a concrete transport: WebRTC, WebSocket or stream.
 
-**Wire Format**
-The serialization format for messages on the wire. The protocol defines both Protobuf and JSON schemas. Implementations choose one.
+**Encoding**
+JSON or protobuf. There is one schema, and JSON is defined by the proto3 JSON mapping. Every server supports JSON.
