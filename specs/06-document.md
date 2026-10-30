@@ -69,7 +69,7 @@ message DocumentOpen {
 { "type": "vemde.document.open", "id": 12, "payload": { "docId": "d7" } }
 ```
 
-Opening a document that is already open re-synchronizes it, and the subscription continues. This is how a client recovers from a checksum mismatch.
+Opening a document that is already open re-synchronizes it, and the subscription continues. This is how a client recovers from a gap or a checksum mismatch (see Client Rules). Changes the server sends before it processes the request are covered by the reply, so the client drops them while it waits.
 
 ---
 
@@ -248,7 +248,7 @@ The server SHOULD include `checksum` periodically, for example every 50 revision
 Pseudocode for one open document. The functions `apply`, `compose` and `transform` are defined in [07 — Changes](./07-changes.md).
 
 ```
-state: rev, confirmed, view, inflight = none, buffer = none, nextSeq = 1
+state: rev, confirmed, view, inflight = none, buffer = none, nextSeq = 1, opening = false
 
 on local edit e:                     # e is relative to view
   view := apply(view, e)
@@ -260,14 +260,27 @@ send(c):
   inflight := { seq: nextSeq, ops: c }; nextSeq += 1
   emit vemde.document.change { baseRev: rev, seq: inflight.seq, ops: c }
 
+reopen(since):
+  opening := true
+  emit vemde.document.open { docId, sinceRev: since }
+
 on vemde.document.opened with a snapshot:
+  opening := false
   confirmed := view := snapshot.content; rev := opened.rev
   inflight := none; buffer := none     # SHOULD keep the discarded edits to show the user
 
+on vemde.document.opened with a catch-up:
+  opening := false
+  for m in catchUp.changes: process(m)
+
 on vemde.document.changed m:
-  if m.rev != rev + 1: re-open the document; stop
+  if opening: drop m; return           # the open reply covers it
+  process(m)
+
+process(m):
+  if m.rev != rev + 1: reopen(rev); stop
   confirmed := apply(confirmed, m.ops); rev := m.rev
-  if m.checksum is set and checksum(confirmed) != m.checksum: re-open the document; stop
+  if m.checksum is set and checksum(confirmed) != m.checksum: reopen(0); stop
   if m.origin is this peer (or a previous peerId of this client) and m.seq == inflight.seq:
     inflight := none
     if buffer is not none: c := buffer; buffer := none; send(c)
@@ -287,7 +300,9 @@ Requirements:
 - A client MUST NOT send a change for a document while that document has an unacknowledged change in flight.
 - `baseRev` MUST be the latest revision the client has received for the document.
 - A client MUST NOT send a change that changes nothing.
-- On a gap in revisions or a checksum mismatch, the client MUST re-open the document. It SHOULD keep its unacknowledged edits so it can show them to the user.
+- On a gap in revisions, the client MUST re-open the document with `sinceRev` set to its `rev`.
+- On a checksum mismatch, the client MUST re-open with `sinceRev: 0`, because its own state can no longer be trusted. It SHOULD keep its unacknowledged edits so it can show them to the user.
+- While an open request for a document is outstanding, the client MUST drop `vemde.document.changed` messages for that document. The reply covers them: a catch-up contains every one of them, and a snapshot already includes their effect.
 - A client that does not want optimistic local edits, such as a bot, may skip the buffer. It sends one change, waits for the change to come back, and only then sends the next.
 
 ## Reconnection

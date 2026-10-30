@@ -172,7 +172,7 @@ mapPositionBack(t, c):
 
 ## Test Vectors
 
-Implementations MUST reproduce these vectors exactly.
+Implementations MUST reproduce the vectors for `apply`, `transform` and `mapPosition` exactly. The `mapPositionBack` vectors show the recommended behaviour.
 
 **Concurrent inserts at the same position.** Content `"ab"`.
 

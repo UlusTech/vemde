@@ -23,7 +23,13 @@ This document records why Draft 2 is shaped the way it is: each decision, the al
 
 **What it rules out.** Changes on the wire are no longer readable as git patches. Unified diffs move to the git plugin, at the version control boundary, where they belong.
 
-**Verification.** The algorithms in 07 were checked against a reference implementation: 600,000 random TP1 and compose cases, and 18,000 simulated sessions with 3–4 clients, random message interleaving and policy rejections. Every client converged with the server.
+**Verification.** The algorithms in 07 were checked against a reference implementation (not in this repo):
+
+- 600,000 random TP1 and compose cases;
+- 18,000 steady-state sessions with 3–4 clients, random message interleaving and policy rejections;
+- 9,000 sessions exercising the rules in 06 for reconnection and re-sync: about 86,000 dropped connections with lost messages and new peer ids, and about 38,000 re-opens of documents already open.
+
+Every client converged with the server, and no change was applied twice. Two deliberately broken variants (not dropping changes while a re-open is pending, and resending a change that had already been acknowledged) were both caught.
 
 ## D3. Integer revisions, plus an optional checksum
 
@@ -61,7 +67,7 @@ This document records why Draft 2 is shaped the way it is: each decision, the al
 
 ## D8. Reconnection without losing or doubling edits
 
-**Decision.** A document is re-opened with `sinceRev`, and the server answers with the missed changes. The client recognizes its own unacknowledged change by its (`origin`, `seq`). Before announcing that a lost peer has left, the server finishes processing everything that peer sent. The client resends only after that announcement, so a change is never applied twice. Resume tokens keep the `peerId`, but the protocol is correct without them.
+**Decision.** A document is re-opened with `sinceRev`, and the server answers with the missed changes. The client recognizes its own unacknowledged change by its (`origin`, `seq`). Before announcing that a lost peer has left, the server finishes processing everything that peer sent. The client resends only after that announcement, so a change is never applied twice. A re-open while the document is still open drops live changes until the reply arrives, because the reply covers them. Both paths are covered by the reconnection simulation described under D2. Resume tokens keep the `peerId`, but the protocol is correct without them.
 
 ## D9. Documents identified by `docId`; a workspace layer
 

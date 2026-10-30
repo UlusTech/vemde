@@ -142,7 +142,7 @@ Servers MUST support JSON. Protobuf is optional for both sides. The encoding is 
 - Receivers MUST ignore unknown fields.
 - Receivers MUST ignore notifications of unknown type.
 - Receivers MUST reply `unknown_type` to requests of unknown type.
-- A malformed request is answered with `bad_request`. A malformed notification is dropped. A server MAY close a connection that sends malformed messages repeatedly.
+- A malformed request is answered with `bad_request`. A malformed notification is dropped, unless its section defines a rejection for it: a malformed `vemde.document.change` is answered with `vemde.document.rejected` (see [06 — Document](./06-document.md)). A server MAY close a connection that sends malformed messages repeatedly.
 - The server processes the messages of one connection in the order received.
 - The server sends messages to each client in the order of the state transitions they describe.
 
